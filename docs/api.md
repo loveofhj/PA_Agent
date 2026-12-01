@@ -55,7 +55,7 @@ curl -s 'http://localhost:8080/api/datasets?step=S7&skill=SKL-011&source=Sim&gra
 
 ## 상태 전이
 
-IDLE → PLANNING → READY → VALIDATING → RUNNING → DONE. 각 호출 직전 인터록을 재검사합니다. 조건 차단은 HOLD 또는 SAFE-STOP으로 종료하며, 유효하지 않은 결과는 STEP을 진행시키지 않습니다. 재시도는 RECOVERING → VALIDATING을 거치고 새 SkillInvocationID를 사용합니다. 계획 통신 오류는 FAILED입니다. 이벤트의 EventID는 중복 삽입을 방지합니다. 저장 실패 이벤트는 파일 Outbox로 버퍼링합니다. 실행 완료와 이벤트 저장 사이에서 프로세스가 중단되면 자동 복구·재실행하지 않습니다.
+IDLE → PLANNING → READY → VALIDATING → RUNNING → DONE. 각 호출 직전 인터록을 재검사합니다. 조건 차단은 HOLD 또는 SAFE-STOP으로 종료하며, 유효하지 않은 결과는 STEP을 진행시키지 않습니다. 재시도는 RECOVERING → VALIDATING을 거치고 새 SkillInvocationID를 사용합니다. 계획 통신 오류는 FAILED입니다. 실행 중 예기치 않은 예외(실행기·증빙 저장 오류 등)는 HOLD와 cause=EXECUTION_ERROR로 보류하고 서버 로그에 기록합니다. 이벤트의 EventID는 중복 삽입을 방지합니다. 저장 실패 이벤트는 파일 Outbox로 버퍼링합니다. 실행 완료와 이벤트 저장 사이에서 프로세스가 중단되면 자동 복구·재실행하지 않습니다.
 
 ## 운영 대화
 
