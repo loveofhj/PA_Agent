@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -13,6 +14,7 @@ CONFIG = json.loads(Path(os.getenv("PA_CONFIG", ROOT / "config.json")).read_text
 SKILLS = json.loads((Path(__file__).parent / "skills.json").read_text())
 DATA = Path(os.getenv("PA_DATA_DIR", ROOT / "data"))
 RULE = "PA-PROMPT-0.1"
+LOG = logging.getLogger("pa")
 
 
 def uid():
@@ -218,6 +220,18 @@ class Agent:
                 raise ValueError("READY 작업만 실행 가능합니다.")
             task["state"] = "VALIDATING"
             db.execute("UPDATE records SET body=? WHERE kind='tasks' AND id=?", (dump(task), task_id))
+        try:
+            return self._execute(task, scenario)
+        except Exception as error:
+            # 실행 도중 예외로 비종료 상태(VALIDATING·RUNNING·RECOVERING)에 고착되지 않도록 HOLD로 보류한다.
+            LOG.exception("TaskID=%s 실행 중 예외", task_id)
+            message = f"실행 중 예외 {type(error).__name__}: {error}"[:300]
+            task["error"] = message
+            self.state(task, "HOLD", {"StepCode": task.get("current_step")},
+                       cause="EXECUTION_ERROR", message=message)
+            return task
+
+    def _execute(self, task, scenario):
         evidence = self.store.path / "evidence" / task["EpisodeID"]
         evidence.mkdir(parents=True, exist_ok=True)
         for step in task["steps"]:

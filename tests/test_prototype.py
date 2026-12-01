@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pa.core import Agent, Store
+from pa.core import Agent, MockExecutor, Store
 from pa.pipeline import collect, promote, catalog, REQUIRED
 from pa.planner import Planner
 
@@ -45,6 +45,26 @@ class Prototype(unittest.TestCase):
             self.assertFalse(any(e["StepCode"] == "S8" for e in results))
             if scenario in {"mismatch", "safe_stop", "stale"}:
                 self.assertFalse(results)
+
+    def test_unexpected_execution_error_holds(self):
+        class Broken:
+            def execute(self, invocation, scenario, attempt):
+                if invocation["StepCode"] == "S3":
+                    raise RuntimeError("gateway down")
+                return MockExecutor().execute(invocation, scenario, attempt)
+
+        agent = Agent(self.store, self.agent.planner, Broken())
+        task = self.plan()
+        with self.assertLogs("pa", "ERROR"):
+            result = agent.run(task["TaskID"], "normal")
+        self.assertEqual((result["state"], result["current_step"]), ("HOLD", "S3"))
+        self.assertIn("RuntimeError", result["error"])
+        self.assertEqual(self.store.get("tasks", task["TaskID"])["state"], "HOLD")
+        last = next(e for e in self.store.list("events") if e["TaskID"] == task["TaskID"])
+        self.assertEqual((last["kind"], last["state"], last["cause"], last["StepCode"]),
+                         ("STATE", "HOLD", "EXECUTION_ERROR", "S3"))
+        with self.assertRaises(ValueError):
+            agent.run(task["TaskID"], "normal")
 
     def test_ambiguous_instruction(self):
         task = self.agent.plan({"instruction": "도어트림 조립"})
